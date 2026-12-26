@@ -1,0 +1,196 @@
+#pragma once
+
+#include <algorithm>
+#include <cstdint>
+#include <limits>
+#include <stdexcept>
+#include <string_view>
+#include <unordered_map>
+#include <vector>
+
+namespace rfq {
+
+using Id = std::uint64_t;
+using Amount = std::int64_t;
+constexpr Amount scale = 100;
+constexpr Amount max_input = 1'000'000'000;
+
+struct Edge {
+    std::size_t group;
+    Amount weight;
+};
+
+struct Product {
+    Amount limit;
+    std::vector<Edge> edges;
+};
+
+struct Market {
+    std::vector<Product> products;
+    std::vector<Amount> group_limits;
+};
+
+struct Bounds {
+    Amount low{}, position{}, high{};
+    bool operator==(const Bounds&) const = default;
+};
+
+enum class Action { quote, hedge, fill, cancel, release };
+struct Event {
+    Id seq;
+    Action action;
+    Id order;
+    std::size_t product{};
+    Amount qty{};
+};
+
+struct Decision {
+    std::string_view status;
+    std::size_t constraint{};
+    Amount projected{};
+    Amount limit{};
+    bool operator==(const Decision&) const = default;
+};
+
+struct Order {
+    std::size_t product;
+    Amount remaining;
+    bool whole;
+    bool cancelling{};
+};
+
+class OrderMap {
+    std::unordered_map<Id, Order> live_;
+
+public:
+    explicit OrderMap(std::size_t capacity) { live_.reserve(capacity); }
+    void insert(Id id, Order order) { live_.emplace(id, order); }
+    void erase(Id id) { live_.erase(id); }
+    Order* find(Id id) {
+        auto it = live_.find(id);
+        return it == live_.end() ? nullptr : &it->second;
+    }
+};
+
+template<class Store = OrderMap>
+class Gate {
+    struct Constraint {
+        Amount limit;
+        Bounds b{};
+    };
+
+    std::vector<Constraint> limits_;
+    std::vector<std::size_t> offsets_{0};
+    std::vector<Edge> edges_;
+    std::size_t products_, capacity_, live_{};
+    Store orders_;
+    Id last_{};
+    bool stopped_{};
+
+    template<class F>
+    void visit(std::size_t product, Amount qty, F operation) {
+        for (auto i = offsets_[product]; i < offsets_[product + 1]; ++i) {
+            auto [index, weight] = edges_[i];
+            operation(limits_[index].b, qty * weight);
+        }
+    }
+
+    Decision halt() {
+        stopped_ = true;
+        return {"halted"};
+    }
+
+    Decision submit(const Event& e) {
+        if (e.product >= products_ || e.order != e.seq || e.qty == 0 ||
+            e.qty < -max_input || e.qty > max_input)
+            return {"invalid"};
+        if (live_ == capacity_) return {"capacity"};
+
+        for (auto i = offsets_[e.product]; i < offsets_[e.product + 1]; ++i) {
+            auto [index, weight] = edges_[i];
+            const auto& [limit, b] = limits_[index];
+            const Amount delta = weight * e.qty;
+            const Amount next = (delta > 0 ? b.high : b.low) + delta;
+            if (next > limit || next < -limit)
+                return {"reject", index, next, limit};
+        }
+
+        orders_.insert(e.order, {e.product, e.qty, e.action == Action::quote});
+        ++live_;
+        visit(e.product, e.qty, [](Bounds& b, Amount d) {
+            (d > 0 ? b.high : b.low) += d;
+        });
+        return {"accepted"};
+    }
+
+    Decision update(const Event& e) {
+        Order* order = orders_.find(e.order);
+        if (!order || order->product != e.product) return halt();
+        if (e.action == Action::fill) {
+            const auto left = order->remaining;
+            const auto size = left < 0 ? -left : left;
+            if (e.qty <= 0 || e.qty > size || (order->whole && e.qty != size))
+                return halt();
+            const auto filled = left < 0 ? -e.qty : e.qty;
+            visit(e.product, filled, [](Bounds& b, Amount d) {
+                b.position += d;
+                (d > 0 ? b.low : b.high) += d;
+            });
+            order->remaining -= filled;
+            if (order->remaining) return {"partial"};
+        } else if (e.action == Action::cancel && !e.qty) {
+            order->cancelling = true;
+            return {"pending_cancel"};
+        } else if (e.action == Action::release && !e.qty) {
+            visit(e.product, order->remaining, [](Bounds& b, Amount d) {
+                (d > 0 ? b.high : b.low) -= d;
+            });
+        } else {
+            return halt();
+        }
+        orders_.erase(e.order);
+        --live_;
+        return {e.action == Action::fill ? "filled" : "released"};
+    }
+
+public:
+    explicit Gate(const Market& m, std::size_t capacity = 4096)
+        : products_(m.products.size()), capacity_(capacity), orders_(capacity) {
+        auto add_limit = [&](Amount limit) {
+            if (limit <= 0 || limit > max_input * scale)
+                throw std::invalid_argument("invalid limit");
+            limits_.push_back({limit});
+        };
+        if (!products_ || !capacity) throw std::invalid_argument("empty gate");
+        std::vector<std::size_t> seen(m.group_limits.size(), products_);
+        for (std::size_t p = 0; p < products_; ++p) {
+            const auto& product = m.products[p];
+            add_limit(product.limit);
+            edges_.push_back({p, scale});
+            for (auto [g, w] : product.edges) {
+                if (g >= seen.size() || seen[g] == p || !w || w < -max_input || w > max_input)
+                    throw std::invalid_argument("invalid membership");
+                seen[g] = p;
+                edges_.push_back({products_ + g, w});
+            }
+            offsets_.push_back(edges_.size());
+        }
+        for (auto limit : m.group_limits) add_limit(limit);
+    }
+
+    Decision apply(const Event& e) {
+        if (stopped_ || !e.seq) return halt();
+        if (e.seq <= last_) return {"duplicate"};
+        if (e.seq != last_ + 1) return halt();
+        last_ = e.seq;
+        if (e.action == Action::quote || e.action == Action::hedge)
+            return submit(e);
+        return update(e);
+    }
+
+    const Bounds& bounds(std::size_t index) const { return limits_.at(index).b; }
+    std::size_t constraints() const { return limits_.size(); }
+    std::size_t live() const { return live_; }
+};
+
+} // namespace rfq

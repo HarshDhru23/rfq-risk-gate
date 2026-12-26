@@ -1,0 +1,43 @@
+#include "rfq/gate.hpp"
+
+using namespace rfq;
+using enum Action;
+
+void check(bool ok) {
+    if (!ok) throw std::runtime_error("gate invariant failed");
+}
+
+int main() {
+    const Market market{{{1000, {{0, 250}}}, {1000, {{0, -150}}}}, {1000}};
+    Gate gate(market, 2);
+    check(gate.apply({1, quote, 1, 0, 4}).status == "accepted");
+    check(gate.apply({1, quote, 1, 0, 4}).status == "duplicate");
+    check(gate.apply({2, hedge, 2, 1, -1}) == Decision{"reject", 2, 1150, 1000});
+    check(gate.bounds(1) == Bounds{} && gate.live() == 1);
+    check(gate.apply({3, hedge, 3, 1, 6}).status == "accepted");
+    check(gate.apply({4, quote, 4, 0, -1}).status == "capacity");
+    check(gate.apply({5, cancel, 3, 1}).status == "pending_cancel");
+    check(gate.bounds(2) == Bounds{-900, 0, 1000});
+    check(gate.apply({6, fill, 3, 1, 2}).status == "partial");
+    check(gate.bounds(2) == Bounds{-900, -300, 700});
+    check(gate.apply({7, release, 3, 1}).status == "released");
+    check(gate.bounds(2) == Bounds{-300, -300, 700});
+    check(gate.apply({8, quote, 8, 0, -1}).status == "accepted");
+    check(gate.apply({9, fill, 1, 0, 1}).status == "halted");
+    check(gate.apply({10, release, 1, 0}).status == "halted");
+
+    Gate gap(market);
+    check(gap.apply({2, hedge, 2, 0, 1}).status == "halted");
+    Gate stale(market);
+    check(stale.apply({1, release, 1, 0}).status == "halted");
+    Gate bad(market);
+    check(bad.apply({1, hedge, 1, 0, std::numeric_limits<Amount>::min()}).status == "invalid");
+    check(bad.apply({2, hedge, 2, 0, 11}) == Decision{"reject", 0, 1100, 1000});
+    check(bad.apply({3, hedge, 3, 0, -2}).status == "accepted");
+    check(bad.apply({4, fill, 3, 0, 3}).status == "halted");
+    check(bad.bounds(0) == Bounds{-200, 0, 0});
+    try {
+        Gate invalid(Market{{{1000, {{0, 1}, {0, 2}}}}, {1000}});
+        check(false);
+    } catch (const std::invalid_argument&) {}
+}
