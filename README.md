@@ -36,7 +36,7 @@ The market file starts with product and group counts, followed by product limits
 
 Compare a preallocated order pool with a hash map for 300 accepted buys per batch. CSV values are batch time divided by order count. Setup and teardown are excluded.
 
-[Sample run](bench/sample.csv) on a Core Ultra 5 125H, WSL Ubuntu, CPU 0, GCC 15.2, `-O3 -DNDEBUG`. Each cell shows median ns/order across 10 runs of 2,000 batches after warm-up. These are batch averages, not individual latency percentiles.
+[Sample run](bench/sample.csv) on a Core Ultra 5 125H, WSL Ubuntu, CPU 0, GCC 15.2, `-O3 -DNDEBUG`. Each cell shows the median batch average in ns/order across 10 runs of 2,000 batches after warm-up.
 
 | Groups | Pool | Map | C++ simulator |
 |---:|---:|---:|---:|
