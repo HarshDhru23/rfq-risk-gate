@@ -72,7 +72,58 @@ public:
     }
 };
 
-template<class Store = OrderMap>
+class OrderPool {
+    static constexpr std::size_t end = std::numeric_limits<std::size_t>::max();
+    struct Slot {
+        Id key;
+        Order order;
+        std::size_t next;
+    };
+    std::vector<Slot> slots_;
+    std::vector<std::size_t> heads_;
+    std::size_t free_{};
+
+    std::size_t& bucket(Id id) { return heads_[id % heads_.size()]; }
+
+public:
+    explicit OrderPool(std::size_t capacity) : slots_(capacity), heads_(capacity, end) {
+        for (std::size_t i = 0; i < capacity; ++i)
+            slots_[i].next = i + 1 < capacity ? i + 1 : end;
+        if (!capacity) throw std::invalid_argument("empty order pool");
+    }
+
+    void insert(Id id, Order order) {
+        if (free_ == end) throw std::length_error("full order pool");
+        auto& head = bucket(id);
+        const auto index = free_;
+        free_ = slots_[index].next;
+        slots_[index] = {id, order, head};
+        head = index;
+    }
+
+    Order* find(Id id) {
+        for (auto i = bucket(id); i != end; i = slots_[i].next)
+            if (slots_[i].key == id) return &slots_[i].order;
+        return nullptr;
+    }
+
+    void erase(Id id) {
+        auto* link = &bucket(id);
+        while (*link != end) {
+            const auto index = *link;
+            auto& slot = slots_[index];
+            if (slot.key == id) {
+                *link = slot.next;
+                slot.next = free_;
+                free_ = index;
+                return;
+            }
+            link = &slot.next;
+        }
+    }
+};
+
+template<class Store = OrderPool>
 class Gate {
     struct Constraint {
         Amount limit;

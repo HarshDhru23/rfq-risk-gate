@@ -8,6 +8,13 @@ void check(bool ok) {
 }
 
 int main() {
+    OrderPool pool(2);
+    pool.insert(1, {0, 2, false});
+    pool.insert(3, {1, 4, true});
+    pool.erase(1);
+    pool.insert(5, {0, 1, false});
+    check(!pool.find(1) && pool.find(3)->remaining == 4 && pool.find(5)->remaining == 1);
+
     const Market market{{{1000, {{0, 250}}}, {1000, {{0, -150}}}}, {1000}};
     Gate gate(market, 2);
     check(gate.apply({1, quote, 1, 0, 4}).status == "accepted");
