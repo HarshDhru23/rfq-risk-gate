@@ -61,7 +61,16 @@ python3 bench/report.py "$out"
 
 Each run verifies decisions, live counts and bounds before timing. The driver alternates engines over ten runs. Allocation counting uses a separate binary. The counters pass requires permission for user-space `perf_event_open` and six simultaneous events. It rejects multiplexing. Raw counts cover the measured loops only. `summary.csv` reports per-event counts and the minimum, median and maximum across runs.
 
-For a single case, use `taskset -c "$cpu" build/risk_lab pool "$out/cases/burst8" latency 3334`. Select `pool`, `map`, `nested` (per-product vectors), `totals` (recomputed bounds) or `scan` (all groups). The last argument counts trace repetitions. Append the manifest’s `skip` for churn to preload 25% or 85% occupancy. The latency pass includes clock overhead and omits p99.9 below one million observations. To compare bucket counts, run the driver in `buckets` mode with `--baseline` pointing to a Release build of `61a5482`.
+For a single case, use `taskset -c "$cpu" build/risk_lab pool "$out/cases/burst8" latency 3334`. Select `pool`, `map`, `nested` (per-product vectors), `totals` (recomputed bounds) or `scan` (all groups). The last argument counts trace repetitions. Append the manifest’s `skip` for churn to preload 25% or 85% occupancy. The latency pass includes clock overhead and omits p99.9 below one million observations.
+
+Compare bucket counts with the same driver and compiler on each side. Only the gate header changes.
+
+```sh
+mkdir -p build-before/include/rfq
+git show 61a5482:include/rfq/gate.hpp > build-before/include/rfq/gate.hpp
+c++ -std=c++20 -O3 -DNDEBUG -Ibuild-before/include -Isrc bench/lab.cpp bench/input.cpp -o build-before/risk_lab
+taskset -c "$cpu" python3 bench/run.py "$out" buckets --build build
+```
 
 ### Optional peers
 
