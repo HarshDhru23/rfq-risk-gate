@@ -48,13 +48,15 @@ Start with a competitive C++ baseline using cached bounds, per-product vectors a
 
 ## External engine comparison
 
-Use pinned upstream revisions. These comparisons follow from source inspection. No software has been built or timed. The links below identify the exact implementations to benchmark.
+The optional adapters use the revisions below. The [README](README.md#optional-peers) gives the build commands. The core build has no peer dependencies.
 
-| Engine | What the source checks | Planned comparison |
+| Engine | What the source checks | Comparison |
 |---|---|---|
 | [Tickrail risk](https://github.com/upendrx/tickrail/blob/d4e4ee7ebf3fbdca9fc9b6bbc3cedbf62974fb83/crates/risk/src/lib.rs#L60-L117) and [order manager](https://github.com/upendrx/tickrail/blob/d4e4ee7ebf3fbdca9fc9b6bbc3cedbf62974fb83/crates/oms/src/lib.rs#L106-L190) · Rust | Separate open buy and sell quantities, confirmed position and outstanding cancellations. Also checks size, price, rate and kill state. | **Primary peer.** Run the two-sided single-product lifecycle through `check_new`, `on_new_sent`, `on_cancel_sent` and `on_exec`. Provide a valid reference price and nonbinding auxiliary limits. Report the extra checks and fill accounting. |
 | [C++ Trading Engine Simulator](https://github.com/unmesh-varade/cpp-trading-engine-simulator/blob/325fc97be33afb5ecf13833a31f228965fbc7b84/src/risk_engine.cpp#L9-L42) · C++17 | Adds a signed net reservation to the confirmed position. Checks fields, quantity and notional. | **Same-language baseline.** Time `validate` plus `reserve` on accepted orders in one-sided batches starting flat. Reset outside timing. Use the mixed-side case below as a semantic test only. |
 | [exchange-core](https://github.com/exchange-core/exchange-core/blob/cbb3c198a8ec447e90e1a0b5670bfb54cebfddbe/src/main/java/exchange/core2/core/common/SymbolPositionRecord.java#L138-L184) · Java | Futures margin uses the larger buy-side or sell-side exposure including pending size. | **Arithmetic comparison only.** Set both margin factors to 1. On valid preloaded states, compare `calculateRequiredMarginForOrder` with our read-only check. Treat −1 as no extra margin needed, otherwise compare the result with the limit. Warm the JVM and use JMH for this isolated test. |
+
+The shared `mixed` trace starts with the netting trap, then repeats signed ten-event lifecycles. Each round closes flat. It includes a partial hedge fill after a cancel request, a release, a whole quote fill and a late final fill. Both native runners check every decision, exposure endpoint, position and live count against data rebuilt by Python. Tickrail receives precomputed remaining quantities in execution reports. The simulator exposes net reservations indirectly through boundary probes. Java checks the exact margin or −1 on every row before JMH starts.
 
 ### Three tests that distinguish the engines
 
@@ -72,7 +74,14 @@ Use pinned upstream revisions. These comparisons follow from source inspection. 
 - **Latency under load.** For the two lifecycle engines, schedule arrivals at 50%, 80% and 95% of the slower engine's sustainable rate. Measure from scheduled arrival to completion, preserving backlog when the engine stalls. This avoids [coordinated omission](https://github.com/giltene/wrk2#readme). Report backlog and any drops separately.
 - **Publish.** Include the demo, CI tests, pinned build instructions, raw CSV and two plots. Show p99 accepted-quote latency versus group count, then p99 response time versus offered load for our engine and Tickrail. Put the simulator batch and Java arithmetic results in separate tables.
 
-## Two-week build order
+## Workload notes
+
+- `burst{0,1,8,17}` uses the same 300 buys of one to three lots. The cache sweep visits 300 or 4,096 products once each in shuffled order with 48 shared groups. The seeded dealer supplies the heterogeneous market.
+- Churn replaces a random live hedge every four events, keeping the live count within one of its target. An odd number of buckets avoids confining this stride to a quarter of a power-of-two index. Full sequence IDs identify reused slots.
+- At each rejection rate, the first and last cases use identical shuffled requests. Three lots hit the group limit exactly. Four breach it. Each accept is followed by release, so throughput includes releases. Service percentiles separate decisions.
+- The Linux runner uses grouped per-thread perf events around the replay loop. Cycles, instructions, branches, branch misses, cache misses and L1 data-load misses exclude kernel time. Scheduling uses fixed deadlines with no drops. Backlog counts arrivals waiting at each completion. Calibration includes per-event clock reads.
+
+## Original build order
 
 | Budget | Deliverable |
 |---|---|

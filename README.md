@@ -7,7 +7,7 @@ A single-threaded C++20 engine that checks dealer quotes and hedges against inst
 Requires CMake 3.20+, a C++20 compiler and Python 3.10+ for tests.
 
 ```sh
-cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DPEER_DIR= -DSANITIZE=OFF
 cmake --build build -j 4
 ctest --test-dir build --output-on-failure
 ./build/replay data/demo.market data/demo.trace --state
@@ -45,4 +45,41 @@ Compare a preallocated order pool with a hash map for 300 accepted buys per batc
 | 8 | 22.7 | 40.9 | — |
 | 17 | 39.9 | 61.2 | — |
 
-To include the optional [C++ simulator](https://github.com/unmesh-varade/cpp-trading-engine-simulator), check out revision `325fc97be33afb5ecf13833a31f228965fbc7b84` separately and configure CMake with `-DPEER_DIR=/path/to/checkout`. Compare only the zero-group rows. The simulator nets pending orders and uses different ID and validation logic. See [PLAN.md](PLAN.md) for the comparison protocol.
+### Native Linux experiments
+
+Choose an allowed CPU with an idle SMT sibling. Use a new output directory per build and seed. The standalone suite uses only C++ and the Python standard library.
+
+```sh
+cpu=7
+out=bench-results/$(git rev-parse --short HEAD)-$(date -u +%Y%m%dT%H%M%SZ)
+cmake --build build --target risk_alloc risk_margin -j 4
+for mode in speed latency allocations counters; do
+  taskset -c "$cpu" python3 bench/run.py "$out" "$mode" --build build
+done
+python3 bench/report.py "$out"
+```
+
+Each run verifies decisions, live counts and bounds before timing. The driver alternates engines over ten runs. Allocation counting uses a separate binary. The counters pass requires permission for user-space `perf_event_open` and six simultaneous events. It rejects multiplexing. Raw counts cover the measured loops only. `summary.csv` reports per-event counts and the minimum, median and maximum across runs.
+
+For a single case, use `taskset -c "$cpu" build/risk_lab pool "$out/cases/burst8" latency 3334`. Select `pool`, `map`, `nested` (per-product vectors), `totals` (recomputed bounds) or `scan` (all groups). The last argument counts trace repetitions. Append the manifest’s `skip` for churn to preload 25% or 85% occupancy. The latency pass includes clock overhead and omits p99.9 below one million observations. To compare bucket counts, run the driver in `buckets` mode with `--baseline` pointing to a Release build of `61a5482`.
+
+### Optional peers
+
+Use detached checkouts of the [pinned revisions](PLAN.md#external-engine-comparison) under `third_party/{simulator,tickrail,exchange-core}`. Run each block independently after generating the cases above.
+
+```sh
+cmake -S . -B build-peer -DCMAKE_BUILD_TYPE=Release -DPEER_DIR="$PWD/third_party/simulator"
+cmake --build build-peer --target risk_bench -j 4
+taskset -c "$cpu" build-peer/risk_bench "$out/cases/burst0.trace" > "$out/simulator.csv"
+
+# Rust 1.90 and Cargo
+cargo build --release --locked --target-dir build-rust --manifest-path bench/tickrail/Cargo.toml
+taskset -c "$cpu" python3 bench/run.py "$out" peers --build build
+python3 bench/report.py "$out"
+
+# JDK 25 and Maven 3.9
+taskset -c "$cpu" build/risk_margin "$out/cases/margin.txt" > "$out/margin.csv"
+taskset -c "$cpu" bash bench/java.sh "$out"
+```
+
+Only the zero-group buy batches match the simulator’s netting rules. Tickrail also checks price, size, rate and kill state and accounts for cash and fees. Its load comparison schedules 200,000 events at 50%, 80% and 95% of the slower runner’s median instrumented capacity. The Java comparison isolates read-only arithmetic on 4,096 valid states with unit margins. See [PLAN.md](PLAN.md) for the workloads and limitations.
