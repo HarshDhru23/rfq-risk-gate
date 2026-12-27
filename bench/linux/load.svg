@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 380">
+<rect width="720" height="380" fill="#fcfcf9"/>
+<g font-family="sans-serif" fill="#203035" font-size="14">
+<text x="32" y="36" font-size="21" font-weight="bold">Response time from scheduled arrival</text>
+<text x="32" y="61" >Median p99 in ns (log scale) by share of the slower measured rate</text>
+<path d="M78 324.0h612" stroke="#d6dfdd"/>
+<text x="68" y="329.0" text-anchor="end">1</text>
+<path d="M78 282.4h612" stroke="#d6dfdd"/>
+<text x="68" y="287.4" text-anchor="end">10</text>
+<path d="M78 240.8h612" stroke="#d6dfdd"/>
+<text x="68" y="245.8" text-anchor="end">100</text>
+<path d="M78 199.2h612" stroke="#d6dfdd"/>
+<text x="68" y="204.2" text-anchor="end">1,000</text>
+<path d="M78 157.6h612" stroke="#d6dfdd"/>
+<text x="68" y="162.6" text-anchor="end">10,000</text>
+<path d="M78 116.0h612" stroke="#d6dfdd"/>
+<text x="68" y="121.0" text-anchor="end">100,000</text>
+<text x="180.0" y="356" text-anchor="middle">50%</text>
+<text x="384.0" y="356" text-anchor="middle">80%</text>
+<text x="588.0" y="356" text-anchor="middle">95%</text>
+<text x="80" y="92" fill="#086966" font-weight="bold">pool</text>
+<rect x="129.5" y="241.82203676601466" width="46" height="82.17796323398534" fill="#086966"/>
+<text x="152.5" y="234.82203676601466" text-anchor="middle">94.5</text>
+<rect x="333.5" y="237.5060601644188" width="46" height="86.49393983558119" fill="#086966"/>
+<text x="356.5" y="230.5060601644188" text-anchor="middle">120</text>
+<rect x="537.5" y="204.5304283931311" width="46" height="119.4695716068689" fill="#086966"/>
+<text x="560.5" y="197.5304283931311" text-anchor="middle">744.5</text>
+<text x="200" y="92" fill="#894423" font-weight="bold">tickrail</text>
+<rect x="184.5" y="197.4534447381497" width="46" height="126.5465552618503" fill="#894423"/>
+<text x="207.5" y="190.4534447381497" text-anchor="middle">1,101.5</text>
+<rect x="388.5" y="182.83822434847167" width="46" height="141.16177565152833" fill="#894423"/>
+<text x="411.5" y="175.83822434847167" text-anchor="middle">2,473.5</text>
+<rect x="592.5" y="154.4618015980385" width="46" height="169.5381984019615" fill="#894423"/>
+<text x="615.5" y="147.4618015980385" text-anchor="middle">11,897</text>
+</g></svg>
