@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cstdint>
 #include <limits>
+#include <span>
 #include <stdexcept>
 #include <string_view>
 #include <unordered_map>
@@ -33,6 +34,14 @@ struct Market {
 struct Bounds {
     Amount low{}, position{}, high{};
     bool operator==(const Bounds&) const = default;
+
+    const Bounds& bounds() const { return *this; }
+    void reserve(Amount d) { (d > 0 ? high : low) += d; }
+    void release(Amount d) { (d > 0 ? high : low) -= d; }
+    void fill(Amount d) {
+        position += d;
+        (d > 0 ? low : high) += d;
+    }
 };
 
 enum class Action { quote, hedge, fill, cancel, release };
@@ -123,16 +132,37 @@ public:
     }
 };
 
-template<class Store = OrderPool>
+// Inputs are validated when loading the market and submitting the order.
+inline Amount projected(const Bounds& b, Amount delta) {
+    return (delta > 0 ? b.high : b.low) + delta;
+}
+
+inline bool within_limit(Amount value, Amount limit) {
+    return value <= limit && value >= -limit;
+}
+
+class FlatMemberships {
+    std::vector<std::size_t> offsets_{0};
+    std::vector<Edge> edges_;
+
+public:
+    void append(Edge edge) { edges_.push_back(edge); }
+    void finish_product() { offsets_.push_back(edges_.size()); }
+    std::span<const Edge> operator[](std::size_t p) const {
+        return {edges_.data() + offsets_[p], offsets_[p + 1] - offsets_[p]};
+    }
+};
+
+template<class Store = OrderPool, class Memberships = FlatMemberships,
+         class Exposure = Bounds, bool ScanAll = false>
 class Gate {
     struct Constraint {
         Amount limit;
-        Bounds b{};
+        Exposure exposure{};
     };
 
     std::vector<Constraint> limits_;
-    std::vector<std::size_t> offsets_{0};
-    std::vector<Edge> edges_;
+    Memberships memberships_;
     std::size_t products_, capacity_, live_{};
     Store orders_;
     Id last_{};
@@ -140,10 +170,8 @@ class Gate {
 
     template<class F>
     void visit(std::size_t product, Amount qty, F operation) {
-        for (auto i = offsets_[product]; i < offsets_[product + 1]; ++i) {
-            auto [index, weight] = edges_[i];
-            operation(limits_[index].b, qty * weight);
-        }
+        for (auto [index, weight] : memberships_[product])
+            operation(limits_[index].exposure, qty * weight);
     }
 
     Decision halt() {
@@ -157,20 +185,22 @@ class Gate {
             return {"invalid"};
         if (live_ == capacity_) return {"capacity"};
 
-        for (auto i = offsets_[e.product]; i < offsets_[e.product + 1]; ++i) {
-            auto [index, weight] = edges_[i];
-            const auto& [limit, b] = limits_[index];
-            const Amount delta = weight * e.qty;
-            const Amount next = (delta > 0 ? b.high : b.low) + delta;
-            if (next > limit || next < -limit)
-                return {"reject", index, next, limit};
+        Decision first{"accepted"};
+        for (auto [index, weight] : memberships_[e.product]) {
+            const auto& [limit, exposure] = limits_[index];
+            const auto next = projected(exposure.bounds(), weight * e.qty);
+            if (!within_limit(next, limit)) {
+                if constexpr (!ScanAll) return {"reject", index, next, limit};
+                if (!first.limit) first = {"reject", index, next, limit};
+            }
+        }
+        if constexpr (ScanAll) {
+            if (first.limit) return first;
         }
 
         orders_.insert(e.order, {e.product, e.qty, e.action == Action::quote});
         ++live_;
-        visit(e.product, e.qty, [](Bounds& b, Amount d) {
-            (d > 0 ? b.high : b.low) += d;
-        });
+        visit(e.product, e.qty, [](Exposure& b, Amount d) { b.reserve(d); });
         return {"accepted"};
     }
 
@@ -183,19 +213,14 @@ class Gate {
             if (e.qty <= 0 || e.qty > size || (order->whole && e.qty != size))
                 return halt();
             const auto filled = left < 0 ? -e.qty : e.qty;
-            visit(e.product, filled, [](Bounds& b, Amount d) {
-                b.position += d;
-                (d > 0 ? b.low : b.high) += d;
-            });
+            visit(e.product, filled, [](Exposure& b, Amount d) { b.fill(d); });
             order->remaining -= filled;
             if (order->remaining) return {"partial"};
         } else if (e.action == Action::cancel && !e.qty) {
             order->cancelling = true;
             return {"pending_cancel"};
         } else if (e.action == Action::release && !e.qty) {
-            visit(e.product, order->remaining, [](Bounds& b, Amount d) {
-                (d > 0 ? b.high : b.low) -= d;
-            });
+            visit(e.product, order->remaining, [](Exposure& b, Amount d) { b.release(d); });
         } else {
             return halt();
         }
@@ -217,14 +242,14 @@ public:
         for (std::size_t p = 0; p < products_; ++p) {
             const auto& product = m.products[p];
             add_limit(product.limit);
-            edges_.push_back({p, scale});
+            memberships_.append({p, scale});
             for (auto [g, w] : product.edges) {
                 if (g >= seen.size() || seen[g] == p || !w || w < -max_input || w > max_input)
                     throw std::invalid_argument("invalid membership");
                 seen[g] = p;
-                edges_.push_back({products_ + g, w});
+                memberships_.append({products_ + g, w});
             }
-            offsets_.push_back(edges_.size());
+            memberships_.finish_product();
         }
         for (auto limit : m.group_limits) add_limit(limit);
     }
@@ -239,7 +264,7 @@ public:
         return update(e);
     }
 
-    const Bounds& bounds(std::size_t index) const { return limits_.at(index).b; }
+    decltype(auto) bounds(std::size_t index) const { return limits_.at(index).exposure.bounds(); }
     std::size_t constraints() const { return limits_.size(); }
     std::size_t live() const { return live_; }
 };
