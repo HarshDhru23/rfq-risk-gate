@@ -1,6 +1,7 @@
-#include "rfq/gate.hpp"
+#include "trace.hpp"
 #include <array>
 #include <chrono>
+#include <fstream>
 #include <iostream>
 #include <random>
 
@@ -60,6 +61,21 @@ void compare_peer(int run, const Requests& orders) {
         const auto& o = orders[i];
         converted[i] = {o.order, "client", "A", trading::Side::Buy, 100, o.qty, o.qty};
     }
+    if (!run) {
+        trading::RiskEngine peer({1000, 1000000, 1000});
+        Amount remaining = 1000;
+        for (const auto& order : converted) {
+            remaining -= order.quantity;
+            auto probe = order;
+            probe.quantity = remaining;
+            if (!reserve(peer, order) || peer.position("client", "A") != 0 ||
+                peer.validate(probe))
+                throw std::logic_error("peer reservation mismatch at " + std::to_string(order.id));
+            ++probe.quantity;
+            if (!peer.validate(probe))
+                throw std::logic_error("peer limit mismatch at " + std::to_string(order.id));
+        }
+    }
     measure(run, "cpp_simulator", 0, [] {
         return trading::RiskEngine({1000, 1000000, 1000});
     }, converted, reserve);
@@ -81,13 +97,27 @@ void verify_netting_case() {
 #endif
 }
 
-int main() {
+int main(int argc, char** argv) try {
+    if (argc > 2) throw std::invalid_argument("usage: risk_bench [BURST_TRACE]");
     Requests orders{};
     std::mt19937 rng(42);
     Id id = 0;
     for (auto& o : orders) {
         ++id;
         o = {id, Action::quote, id, 0, 1 + static_cast<Amount>(rng() % 3)};
+    }
+    if (argc == 2) {
+        std::ifstream in(argv[1]);
+        for (auto& order : orders) {
+            std::string line;
+            if (!std::getline(in, line)) throw std::invalid_argument("short burst");
+            const auto event = parse(line);
+            if (event.seq != order.seq || event.order != event.seq || event.product ||
+                event.action != Action::quote || event.qty < 1 || event.qty > 3)
+                throw std::invalid_argument("expected consecutive one-product buys of 1-3 lots");
+            order = event;
+        }
+        if (!(in >> std::ws).eof()) throw std::invalid_argument("long burst");
     }
 #ifdef WITH_PEER
     verify_netting_case();
@@ -106,4 +136,7 @@ int main() {
         if (!(run % 2)) compare_peer(run, orders);
 #endif
     }
+} catch (const std::exception& e) {
+    std::cerr << e.what() << '\n';
+    return 1;
 }

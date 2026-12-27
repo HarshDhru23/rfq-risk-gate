@@ -1,0 +1,15 @@
+[package]
+name = "tickrail-bench"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+tickrail-core = { path = "../../third_party/tickrail/crates/core" }
+tickrail-oms = { path = "../../third_party/tickrail/crates/oms" }
+tickrail-risk = { path = "../../third_party/tickrail/crates/risk" }
+
+[profile.release]
+lto = "fat"
+codegen-units = 1
+panic = "abort"

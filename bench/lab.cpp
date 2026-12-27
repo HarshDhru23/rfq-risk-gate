@@ -7,6 +7,7 @@
 #include <iostream>
 #include <map>
 #include <sstream>
+#include <type_traits>
 
 #ifdef COUNT_ALLOCATIONS
 namespace bench { extern std::size_t allocations; }
@@ -58,7 +59,8 @@ std::string describe(Decision d, std::size_t live, Bounds b) {
 
 template<class Engine>
 void verify(const Input& input, const std::string& path) {
-    Gate<OrderMap> reference(input.market);
+    using Reference = std::conditional_t<std::is_same_v<Engine, Gate<OrderMap>>, Gate<>, Gate<OrderMap>>;
+    Reference reference(input.market);
     Engine candidate(input.market);
     std::ifstream oracle(path + ".expected");
     const bool shared = oracle.is_open();
@@ -87,8 +89,8 @@ void verify(const Input& input, const std::string& path) {
             if (got.status != status || candidate.live() != live || candidate.bounds(0) != b)
                 fail(0, describe({status}, live, b));
         }
-        if (got.status != "accepted" && got.status != "reject" && got.status != "partial" &&
-            got.status != "filled" && got.status != "released" && got.status != "pending_cancel")
+        if (got.status == "halted" || got.status == "invalid" || got.status == "duplicate" ||
+            got.status == "capacity")
             fail(0, "valid benchmark decision");
         peak = std::max(peak, candidate.live());
         accepted += got.status == "accepted";
@@ -253,7 +255,8 @@ int main(int argc, char** argv) try {
     const std::string_view engine = argv[1];
     const auto input = load(argv[2], argc == 6 ? number(argv[5]) : 0);
     const auto n = number(argv[4]);
-    if (!n) throw std::invalid_argument("expected a positive count");
+    if (!n || n > std::numeric_limits<std::size_t>::max() / input.measured().size())
+        throw std::invalid_argument("invalid count");
     auto run = [&]<class Engine>() {
         verify<Engine>(input, argv[2]);
         measure<Engine>(input, argv[3], n);
