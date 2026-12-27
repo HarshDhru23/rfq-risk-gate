@@ -10,22 +10,22 @@ void check(bool ok) {
 int main() {
     OrderPool pool(2);
     pool.insert(1, {0, 2, false});
-    pool.insert(3, {1, 4, true});
+    pool.insert(4, {1, 4, true});
     pool.erase(1);
-    pool.insert(5, {0, 1, false});
-    check(!pool.find(1) && pool.find(3)->remaining == 4 && pool.find(5)->remaining == 1);
+    pool.insert(7, {0, 1, false});
+    check(!pool.find(1) && pool.find(4)->remaining == 4 && pool.find(7)->remaining == 1);
 
     OrderPool chain(64);
-    for (Id i = 1; i <= 64; ++i) chain.insert(i * 64, {0, static_cast<Amount>(i), false});
+    for (Id i = 1; i <= 64; ++i) chain.insert(i * 65, {0, static_cast<Amount>(i), false});
     try {
         chain.insert(1, {0, 2, false});
         check(false);
     } catch (const std::length_error&) {}
     for (Id i = 1; i <= 64; ++i) {
-        check(chain.find(i * 64)->remaining == static_cast<Amount>(i));
-        chain.erase(i * 64);
-        chain.insert(4096 + i * 64, {0, 1, true});
-        check(!chain.find(i * 64));
+        check(chain.find(i * 65)->remaining == static_cast<Amount>(i));
+        chain.erase(i * 65);
+        chain.insert(4160 + i * 65, {0, 1, true});
+        check(!chain.find(i * 65));
     }
 
     const Market ordered{{{1000, {{1, -200}, {0, 300}}}}, {100, 100}};
@@ -33,8 +33,8 @@ int main() {
     check(scan.apply({1, quote, 1, 0, 1}) == Decision{"reject", 2, -200, 100});
     check(scan.apply({2, quote, 2, 0, 11}) == Decision{"reject", 0, 1100, 1000});
     check(!scan.live() && scan.bounds(2) == Bounds{});
-    Gate reused(ordered, 1);
-    check(reused.apply({0, quote, 0, 0, 1}).status == "halted");
+    Gate zero(ordered, 1);
+    check(zero.apply({0, quote, 0, 0, 1}).status == "halted");
 
     const Market market{{{1000, {{0, 250}}}, {1000, {{0, -150}}}}, {1000}};
     Gate gate(market, 2);
@@ -54,6 +54,12 @@ int main() {
     check(gate.apply({9, fill, 1, 0, 1}).status == "halted");
     check(gate.apply({10, release, 1, 0}).status == "halted");
 
+    Gate reused(market, 1);
+    check(reused.apply({1, hedge, 1, 0, 1}).status == "accepted");
+    check(reused.apply({2, release, 1, 0}).status == "released");
+    check(reused.apply({3, quote, 3, 0, 1}).status == "accepted");
+    check(reused.apply({4, fill, 1, 0, 1}).status == "halted");
+    check(reused.live() == 1 && reused.bounds(0) == Bounds{0, 0, 100});
     Gate gap(market);
     check(gap.apply({2, hedge, 2, 0, 1}).status == "halted");
     Gate stale(market);

@@ -95,7 +95,8 @@ class OrderPool {
     std::size_t& bucket(Id id) { return heads_[id % heads_.size()]; }
 
 public:
-    explicit OrderPool(std::size_t capacity) : slots_(capacity), heads_(capacity, end) {
+    // An odd modulus spreads IDs even when lifecycles advance by 2 or 4 events.
+    explicit OrderPool(std::size_t capacity) : slots_(capacity), heads_(capacity | 1, end) {
         for (std::size_t i = 0; i < capacity; ++i)
             slots_[i].next = i + 1 < capacity ? i + 1 : end;
         if (!capacity) throw std::invalid_argument("empty order pool");
