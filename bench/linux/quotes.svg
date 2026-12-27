@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 380">
+<rect width="720" height="380" fill="#fcfcf9"/>
+<g font-family="sans-serif" fill="#203035" font-size="14">
+<text x="32" y="36" font-size="21" font-weight="bold">Accepted quotes by group count</text>
+<text x="32" y="61" >Median p99 in ns across ten runs, including clock overhead</text>
+<path d="M78 324.0h612" stroke="#d6dfdd"/>
+<text x="68" y="329.0" text-anchor="end">0</text>
+<path d="M78 282.4h612" stroke="#d6dfdd"/>
+<text x="68" y="287.4" text-anchor="end">20</text>
+<path d="M78 240.8h612" stroke="#d6dfdd"/>
+<text x="68" y="245.8" text-anchor="end">40</text>
+<path d="M78 199.2h612" stroke="#d6dfdd"/>
+<text x="68" y="204.2" text-anchor="end">60</text>
+<path d="M78 157.6h612" stroke="#d6dfdd"/>
+<text x="68" y="162.6" text-anchor="end">80</text>
+<path d="M78 116.0h612" stroke="#d6dfdd"/>
+<text x="68" y="121.0" text-anchor="end">100</text>
+<text x="154.5" y="356" text-anchor="middle">0 groups</text>
+<text x="307.5" y="356" text-anchor="middle">1 group</text>
+<text x="460.5" y="356" text-anchor="middle">8 groups</text>
+<text x="613.5" y="356" text-anchor="middle">17 groups</text>
+<text x="80" y="92" fill="#086966" font-weight="bold">pool</text>
+<rect x="104.0" y="247.04000000000002" width="46" height="76.95999999999998" fill="#086966"/>
+<text x="127.0" y="240.04000000000002" text-anchor="middle">37</text>
+<rect x="257.0" y="252.24" width="46" height="71.75999999999999" fill="#086966"/>
+<text x="280.0" y="245.24" text-anchor="middle">34.5</text>
+<rect x="410.0" y="227.28" width="46" height="96.72" fill="#086966"/>
+<text x="433.0" y="220.28" text-anchor="middle">46.5</text>
+<rect x="563.0" y="188.79999999999998" width="46" height="135.20000000000002" fill="#086966"/>
+<text x="586.0" y="181.79999999999998" text-anchor="middle">65</text>
+<text x="200" y="92" fill="#894423" font-weight="bold">map</text>
+<rect x="159.0" y="188.79999999999998" width="46" height="135.20000000000002" fill="#894423"/>
+<text x="182.0" y="181.79999999999998" text-anchor="middle">65</text>
+<rect x="312.0" y="182.56" width="46" height="141.44" fill="#894423"/>
+<text x="335.0" y="175.56" text-anchor="middle">68</text>
+<rect x="465.0" y="160.72" width="46" height="163.28" fill="#894423"/>
+<text x="488.0" y="153.72" text-anchor="middle">78.5</text>
+<rect x="618.0" y="137.84" width="46" height="186.16" fill="#894423"/>
+<text x="641.0" y="130.84" text-anchor="middle">89.5</text>
+</g></svg>
